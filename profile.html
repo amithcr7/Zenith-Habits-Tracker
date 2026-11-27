@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zenith Habits — Smart Habit Tracker & Productivity Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+<style>
+/* Multi-page layout */
+.page-section { display:none !important; }
+body[data-current-page="profile"] #page-profile { display:block !important; }
+body[data-current-page="settings"] #page-settings { display:block !important; }
+body[data-current-page="profile"] .nav-link[data-page="profile"] { background:var(--primary, #6558d3); color:#fff; }
+.page-photo { position:relative; height:210px; margin:0 0 26px; border-radius:22px; overflow:hidden; background:#dbeafe; }
+.page-photo img { width:100%; height:100%; object-fit:cover; display:block; filter:brightness(.68); }
+.page-photo-caption { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; padding:28px 34px; color:#fff; }
+.page-photo-caption span { font-size:11px; letter-spacing:2px; font-weight:800; }
+.page-photo-caption strong { font-size:clamp(25px,4vw,38px); margin:7px 0; }
+.page-photo-caption p { margin:0; max-width:520px; }
+.nav-link { text-decoration:none; display:inline-flex; align-items:center; }
+a.dropdown-item { display:block; text-decoration:none; }
+@media(max-width:700px) { .page-photo {height:170px;} .page-photo-caption {padding:20px;} }
+</style></head>
+<body data-current-page="profile">
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Milestone Celebration Modal -->
+  <div id="celebration-modal" class="modal-backdrop hidden">
+    <div class="modal-card celebration-card">
+      <div class="confetti-burst" id="confetti-burst">🎉🏆✨</div>
+      <span class="badge badge-gold">Milestone Unlocked!</span>
+      <h2 id="celebration-title">7-Day Consistency Streak!</h2>
+      <p id="celebration-desc">You showed up 7 days in a row. Small daily wins compound into extraordinary transformation.</p>
+      <button class="btn btn-primary w-full" onclick="closeModal('celebration-modal')">Keep the Momentum Going</button>
+    </div>
+  </div>
+
+  <!-- Onboarding Guide Modal -->
+  <div id="onboarding-modal" class="modal-backdrop hidden">
+    <div class="modal-card onboarding-card">
+      <div class="modal-header">
+        <span class="badge badge-indigo">Quick Start Guide</span>
+        <button class="icon-btn" onclick="closeModal('onboarding-modal')">&times;</button>
+      </div>
+      <h2>Welcome to Zenith Habits!</h2>
+      <p class="text-muted">Here is how to get the most out of your daily routine in 4 simple steps:</p>
+      <div class="onboarding-steps">
+        <div class="ob-step">
+          <div class="ob-num">1</div>
+          <div>
+            <strong>Create or Discover Habits</strong>
+            <p>Add custom habits in <em>Habit Tracker</em> or import proven blueprints from <em>Discover Habits</em>.</p>
+          </div>
+        </div>
+        <div class="ob-step">
+          <div class="ob-num">2</div>
+          <div>
+            <strong>Schedule Smart Reminders</strong>
+            <p>Set exact reminder times and enable browser notifications so you never miss a beat.</p>
+          </div>
+        </div>
+        <div class="ob-step">
+          <div class="ob-num">3</div>
+          <div>
+            <strong>Use Focus Timers</strong>
+            <p>Pair deep-work habits with the Pomodoro or Study timer to build distraction-free concentration.</p>
+          </div>
+        </div>
+        <div class="ob-step">
+          <div class="ob-num">4</div>
+          <div>
+            <strong>Track Streaks & Analytics</strong>
+            <p>Watch your consistency charts grow. Missing a day resets the current streak, never your total progress—just bounce back!</p>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary w-full" onclick="closeModal('onboarding-modal')">Got It, Let's Start!</button>
+    </div>
+  </div>
+
+  <!-- Add / Edit Habit Modal -->
+  <div id="habit-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="habit-modal-title">Create New Habit</h3>
+        <button class="icon-btn" onclick="closeModal('habit-modal')">&times;</button>
+      </div>
+      <form id="habit-form" onsubmit="saveHabit(event)">
+        <input type="hidden" id="habit-id" />
+        <div class="form-group">
+          <label for="habit-name">Habit Name *</label>
+          <input type="text" id="habit-name" placeholder="e.g., Morning 20-Min Run" required />
+        </div>
+        <div class="form-group">
+          <label for="habit-desc">Description / Action Plan</label>
+          <textarea id="habit-desc" rows="2" placeholder="Keep running shoes by the door and jog around the park..."></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="habit-category">Category</label>
+            <select id="habit-category"></select>
+          </div>
+          <div class="form-group">
+            <label for="habit-schedule">Schedule</label>
+            <select id="habit-schedule">
+              <option value="Daily">Daily</option>
+              <option value="Weekdays">Weekdays (Mon–Fri)</option>
+              <option value="Weekends">Weekends</option>
+              <option value="3x Weekly">3x Weekly</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="habit-duration">Target Duration (mins)</label>
+            <input type="number" id="habit-duration" min="1" max="480" value="20" required />
+          </div>
+          <div class="form-group">
+            <label for="habit-time">Scheduled Time</label>
+            <input type="time" id="habit-time" value="08:00" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="habit-notes">Personal Notes / Motivation</label>
+          <input type="text" id="habit-notes" placeholder="Why is this habit important to you?" />
+        </div>
+        <div class="form-group checkbox-row">
+          <input type="checkbox" id="habit-reminder" checked />
+          <label for="habit-reminder">Enable smart reminder notification at scheduled time</label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('habit-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Habit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Category Modal -->
+  <div id="category-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Add Custom Category</h3>
+        <button class="icon-btn" onclick="closeModal('category-modal')">&times;</button>
+      </div>
+      <form onsubmit="addCustomCategory(event)">
+        <div class="form-group">
+          <label for="new-cat-name">Category Name</label>
+          <input type="text" id="new-cat-name" placeholder="e.g., Mindfulness & Spirit" required />
+        </div>
+        <div class="form-group">
+          <label for="new-cat-icon">Emoji Icon</label>
+          <input type="text" id="new-cat-icon" value="✨" maxlength="4" required />
+        </div>
+        <button type="submit" class="btn btn-primary w-full">Create Category</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Individual Habit Progress Report -->
+  <div id="habit-report-modal" class="modal-backdrop hidden">
+    <div class="modal-card habit-report-card">
+      <div class="modal-header">
+        <div><span class="badge badge-indigo">Habit insights</span><h2 id="habit-report-title">Habit progress</h2></div>
+        <button class="icon-btn" onclick="closeModal('habit-report-modal')" aria-label="Close report">&times;</button>
+      </div>
+      <div id="habit-report-content"></div>
+      <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('habit-report-modal')">Close report</button></div>
+    </div>
+  </div>
+
+  <!-- ==================== AUTHENTICATION SCREEN ==================== -->
+  <div id="auth-screen" class="auth-wrapper">
+    <div class="auth-hero">
+      <div class="auth-brand">
+        <div class="logo-mark">Z</div>
+        <span>Zenith Habits</span>
+      </div>
+      <h1>Build routines that compound into an extraordinary life.</h1>
+      <p>Track habits, master deep focus with Pomodoro timers, visualize consistency streaks, and turn daily intentions into effortless identity.</p>
+      <div class="auth-feature-pills">
+        <span>🔥 Smart Streak Engine</span>
+        <span>📊 Real-Time Analytics</span>
+        <span>⏱️ Focus & Pomodoro Suite</span>
+        <span>🔔 Smart Reminders</span>
+      </div>
+      <div class="auth-preview-card">
+        <div class="preview-header">
+          <span>Today's Momentum</span>
+          <span class="badge badge-green">86% Complete</span>
+        </div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:86%"></div></div>
+        <p class="preview-sub">🔥 14-Day Current Streak • 42 Habits Completed This Week</p>
+      </div>
+    </div>
+
+    <div class="auth-panel">
+      <div class="auth-top-actions">
+        <button class="btn btn-ghost btn-sm" onclick="toggleTheme()" title="Toggle Theme">🌓 Theme</button>
+      </div>
+
+      <!-- Login Form -->
+      <div id="login-view" class="auth-box">
+        <h2>Welcome back</h2>
+        <p class="text-muted">Sign in to access your personalized habit workspace.</p>
+        <div id="login-alert" class="alert hidden"></div>
+
+        <form onsubmit="handleLogin(event)">
+          <div class="form-group">
+            <label for="login-email">Email or Username</label>
+            <input type="text" id="login-email" placeholder="alex@zenithhabits.io" required />
+          </div>
+          <div class="form-group">
+            <div class="label-between">
+              <label for="login-password">Password</label>
+              <a href="#" class="link-sm" onclick="showAuthView('forgot-view'); return false;">Forgot password?</a>
+            </div>
+            <div class="password-input-wrap">
+              <input type="password" id="login-password" placeholder="••••••••" required />
+              <button type="button" class="pw-toggle" onclick="togglePassword('login-password', this)">👁️</button>
+            </div>
+          </div>
+          <div class="form-group checkbox-row">
+            <input type="checkbox" id="login-remember" checked />
+            <label for="login-remember">Remember me on this device</label>
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Log In to Dashboard</button>
+        </form>
+
+        <div class="divider"><span>OR</span></div>
+        <button type="button" class="btn btn-secondary w-full" onclick="loginDemoAccount()">
+          ⚡ One-Click Instant Demo Account
+        </button>
+
+        <p class="auth-switch">
+          Don't have an account? <a href="#" onclick="showAuthView('signup-view'); return false;">Create free account</a>
+        </p>
+      </div>
+
+      <!-- Sign-Up Form -->
+      <div id="signup-view" class="auth-box hidden">
+        <h2>Create your account</h2>
+        <p class="text-muted">Start building lasting habits in under 60 seconds.</p>
+        <div id="signup-alert" class="alert hidden"></div>
+
+        <form onsubmit="handleSignup(event)">
+          <div class="form-group">
+            <label for="signup-name">Full Name</label>
+            <input type="text" id="signup-name" placeholder="Alex Rivera" required />
+          </div>
+          <div class="form-group">
+            <label for="signup-email">Email Address</label>
+            <input type="email" id="signup-email" placeholder="alex@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="signup-password">Password</label>
+            <div class="password-input-wrap">
+              <input type="password" id="signup-password" placeholder="Min. 6 characters" oninput="updatePasswordStrength(this.value)" required />
+              <button type="button" class="pw-toggle" onclick="togglePassword('signup-password', this)">👁️</button>
+            </div>
+            <div class="pw-strength-meter">
+              <div id="pw-strength-bar" class="pw-strength-bar"></div>
+            </div>
+            <small id="pw-strength-text" class="text-muted">Use 6+ chars with letters & numbers</small>
+          </div>
+          <div class="form-group">
+            <label for="signup-confirm">Confirm Password</label>
+            <div class="password-input-wrap">
+              <input type="password" id="signup-confirm" placeholder="Re-enter password" required />
+              <button type="button" class="pw-toggle" onclick="togglePassword('signup-confirm', this)">👁️</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Create Account</button>
+        </form>
+
+        <p class="auth-switch">
+          Already have an account? <a href="#" onclick="showAuthView('login-view'); return false;">Sign in</a>
+        </p>
+      </div>
+
+      <!-- Forgot Password View -->
+      <div id="forgot-view" class="auth-box hidden">
+        <h2>Reset Password</h2>
+        <p class="text-muted">Enter your registered email to reset your local account password.</p>
+        <div id="forgot-alert" class="alert hidden"></div>
+        <form onsubmit="handleForgotPassword(event)">
+          <div class="form-group">
+            <label for="forgot-email">Registered Email</label>
+            <input type="email" id="forgot-email" placeholder="alex@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="forgot-new-pw">New Password</label>
+            <input type="password" id="forgot-new-pw" placeholder="Enter new password (min 6 chars)" required />
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Reset Password</button>
+        </form>
+        <p class="auth-switch">
+          Remembered your password? <a href="#" onclick="showAuthView('login-view'); return false;">Back to login</a>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APPLICATION SHELL ==================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Navbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="hamburger-btn" id="hamburger-btn" onclick="toggleSidebar()" aria-label="Toggle Menu">☰</button>
+        <div class="brand-logo" onclick="navigateTo('home')">
+          <div class="logo-mark">Z</div>
+          <span>Zenith Habits</span>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" id="desktop-nav">
+        <a class="nav-link" data-page="home" href="index.html">Home</a>
+        <a class="nav-link" data-page="habits" href="habits.html">Habit Tracker</a>
+        <a class="nav-link" data-page="progress" href="progress.html">Progress</a>
+        <a class="nav-link" data-page="discover" href="discover.html">Discover Habits</a>
+        <a class="nav-link" data-page="timer" href="timer.html">Focus Timer</a>
+        <a class="nav-link" data-page="notifications" href="notifications.html">
+          Notifications <span id="nav-unread-badge" class="pill-badge">0</span>
+        </a>
+        <a class="nav-link" data-page="about" href="about.html">About</a>
+        <a class="nav-link" data-page="settings" href="settings.html">⚙️ Settings</a>
+      </nav>
+
+      <div class="topbar-right">
+        <button class="icon-btn" onclick="openModal('onboarding-modal')" title="Quick Start Guide">❓</button>
+        <button class="icon-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Switch Light/Dark Mode">🌙</button>
+
+        <!-- Profile Dropdown -->
+        <div class="profile-dropdown-wrap">
+          <button class="profile-trigger" onclick="toggleProfileMenu()">
+            <div class="avatar-circle" id="header-avatar">A</div>
+            <span id="header-username" class="hide-mobile">Alex</span>
+            <span class="caret">▾</span>
+          </button>
+          <div id="profile-menu" class="dropdown-menu hidden">
+            <div class="dropdown-user-info">
+              <strong id="dropdown-fullname">Alex Rivera</strong>
+              <small id="dropdown-email">alex@zenithhabits.io</small>
+            </div>
+            <div class="dropdown-divider"></div>
+            <a class="dropdown-item" href="profile.html">👤 My Profile</a>
+            <a class="dropdown-item" href="settings.html">⚙️ Settings</a>
+            <button class="dropdown-item" onclick="toggleTheme(); closeProfileMenu();">🌓 Theme Settings</button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item text-danger" onclick="logoutUser()">🚪 Logout</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Collapsible Sidebar -->
+    <aside id="mobile-sidebar" class="mobile-sidebar hidden">
+      <div class="sidebar-header">
+        <div class="brand-logo"><div class="logo-mark">Z</div><span>Zenith Habits</span></div>
+        <button class="icon-btn" onclick="toggleSidebar()">&times;</button>
+      </div>
+      <div class="sidebar-links">
+        <a class="nav-link" data-page="home" href="index.html">🏠 Home</a>
+        <a class="nav-link" data-page="habits" href="habits.html">✅ Habit Tracker</a>
+        <a class="nav-link" data-page="progress" href="progress.html">📊 Progress & Analytics</a>
+        <a class="nav-link" data-page="discover" href="discover.html">🧭 Discover Habits</a>
+        <a class="nav-link" data-page="timer" href="timer.html">⏱️ Focus Timer</a>
+        <a class="nav-link" data-page="notifications" href="notifications.html">🔔 Notifications</a>
+        <a class="nav-link" data-page="about" href="about.html">ℹ️ About</a>
+        <a class="nav-link" data-page="profile" href="profile.html">👤 Profile</a>
+        <a class="nav-link" data-page="settings" href="settings.html">⚙️ Settings</a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+
+      <!-- ==================== 1. HOME / DASHBOARD PAGE ==================== -->
+      <section id="page-home" class="page-section active">
+        <div class="dashboard-banner">
+          <div class="banner-text">
+            <div class="home-clock"><span class="date-pill" id="today-date-label">Today</span><strong id="live-clock">--:--:--</strong><span id="live-day-date">Loading date…</span></div>
+            <h1 id="welcome-heading">Good Afternoon, Alex! 👋</h1>
+            <p class="home-tagline">Small daily habits. Compounding lifelong results.</p>
+            <p class="quote-box quote-image" id="daily-quote-box">
+              “We are what we repeatedly do. Excellence, then, is not an act, but a habit.” — Aristotle
+            </p>
+            <div class="banner-actions">
+              <button class="btn btn-primary" onclick="openHabitModal()">+ Quick-Add Habit</button>
+              <button class="btn btn-secondary" onclick="rotateQuote()">↻ New Quote</button>
+            </div>
+          </div>
+          <div class="banner-ring-card">
+            <svg class="progress-ring" width="130" height="130">
+              <circle class="ring-bg" stroke-width="10" fill="transparent" r="54" cx="65" cy="65"/>
+              <circle id="dash-progress-ring" class="ring-fill" stroke-width="10" stroke-linecap="round" fill="transparent" r="54" cx="65" cy="65"/>
+            </svg>
+            <div class="ring-center-text">
+              <strong id="dash-progress-pct">0%</strong>
+              <span>Daily Goal</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Summary Grid -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-icon bg-indigo">📋</div>
+            <div>
+              <span class="kpi-label">Active Habits</span>
+              <h3 class="kpi-value" id="kpi-active-habits">0</h3>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-icon bg-amber">🔥</div>
+            <div>
+              <span class="kpi-label">Current Streak</span>
+              <h3 class="kpi-value" id="kpi-current-streak">0 Days</h3>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-icon bg-emerald">✅</div>
+            <div>
+              <span class="kpi-label">Completed Today</span>
+              <h3 class="kpi-value" id="kpi-completed-today">0 / 0</h3>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-icon bg-purple">🏆</div>
+            <div>
+              <span class="kpi-label">Longest Streak</span>
+              <h3 class="kpi-value" id="kpi-longest-streak">0 Days</h3>
+            </div>
+          </div>
+        </div>
+
+        <!-- Two Column Dashboard Workspace -->
+        <div class="dash-grid-2">
+          <!-- Today's Tasks -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Today's Habits & Tasks</h3>
+                <p class="text-muted text-sm">Check off habits as you complete them today</p>
+              </div>
+              <button class="btn btn-sm btn-ghost" onclick="navigateTo('habits')">Manage All →</button>
+            </div>
+            <div id="dash-today-list" class="task-list"></div>
+          </div>
+
+          <!-- Right Column: Upcoming Reminders + Recently Completed + Daily Challenge -->
+          <div class="stack-col">
+            <div class="card challenge-card">
+              <div class="card-header">
+                <span class="badge badge-amber">⚡ Weekly Challenge</span>
+                <span id="challenge-status-badge" class="badge badge-indigo">In Progress</span>
+              </div>
+              <h4>7-Day Dawn Momentum</h4>
+              <p class="text-sm text-muted">Complete at least 3 habits every day this week to earn +150 Consistency XP.</p>
+              <div class="progress-bar-bg mt-2">
+                <div id="challenge-progress-bar" class="progress-bar-fill" style="width: 60%"></div>
+              </div>
+              <small id="challenge-progress-text" class="text-muted mt-1 block">4 / 7 days achieved</small>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>⏰ Upcoming Reminders</h3>
+                <button class="btn btn-sm btn-ghost" onclick="navigateTo('notifications')">Configure</button>
+              </div>
+              <div id="dash-reminders-list" class="mini-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>🎉 Recently Completed</h3>
+              </div>
+              <div id="dash-recent-list" class="mini-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Streak Milestones Strip -->
+        <div class="card mt-4">
+          <div class="card-header">
+            <div>
+              <h3>🏅 Streak Milestones & Achievement Badges</h3>
+              <p class="text-muted text-sm">Every day counts. Even if you miss a day, your badges stay unlocked—restart anytime!</p>
+            </div>
+          </div>
+          <div id="badges-grid" class="badges-grid"></div>
+        </div>
+
+        <!-- How This Website Works -->
+        <div class="card mt-4">
+          <div class="card-header">
+            <div>
+              <h3>🚀 How This Website Works</h3>
+              <p class="text-muted text-sm">Your 7-step blueprint from intention to automatic habit</p>
+            </div>
+          </div>
+          <div class="steps-grid">
+            <div class="step-card"><span class="step-num">01</span><h4>Create an Account</h4><p>Set up your private, personalized habit profile with saved preferences.</p></div>
+            <div class="step-card"><span class="step-num">02</span><h4>Choose Your Habits</h4><p>Create custom habits or pick science-backed routines from Discover Habits.</p></div>
+            <div class="step-card"><span class="step-num">03</span><h4>Set Daily or Weekly Goals</h4><p>Define target durations and realistic schedules that fit your lifestyle.</p></div>
+            <div class="step-card"><span class="step-num">04</span><h4>Schedule Reminders</h4><p>Get timely alerts and hydration/study nudges right when you need them.</p></div>
+            <div class="step-card"><span class="step-num">05</span><h4>Track Daily Completion</h4><p>Check off completed habits with one click and watch instant progress updates.</p></div>
+            <div class="step-card"><span class="step-num">06</span><h4>Monitor Your Progress</h4><p>Analyze daily, weekly, and monthly trends with interactive charts.</p></div>
+            <div class="step-card"><span class="step-num">07</span><h4>Build Consistent Streaks</h4><p>Unlock milestone badges at 3, 7, 14, 30, and 100 days of consistency.</p></div>
+          </div>
+        </div>
+
+        <!-- Tips for Building Better Habits -->
+        <div class="card mt-4">
+          <div class="card-header">
+            <div>
+              <h3>💡 Tips for Building Better Habits</h3>
+              <p class="text-muted text-sm">Practical behavioral science strategies to make habits stick</p>
+            </div>
+          </div>
+          <div class="tips-grid">
+            <div class="tip-item"><strong>🌱 Start with Small Goals</strong><p>Begin with 5 minutes of reading or 10 pushups so resistance stays low.</p></div>
+            <div class="tip-item"><strong>⏰ Build a Consistent Routine</strong><p>Anchor new habits to existing ones—like meditating right after morning coffee.</p></div>
+            <div class="tip-item"><strong>🎯 Avoid Unrealistic Expectations</strong><p>Focus on showing up consistently rather than achieving perfection on day one.</p></div>
+            <div class="tip-item"><strong>📈 Track Your Progress</strong><p>Visualizing streaks creates positive momentum you naturally want to protect.</p></div>
+            <div class="tip-item"><strong>🎁 Reward Consistency</strong><p>Celebrate milestone streaks with healthy rewards to reinforce positive loops.</p></div>
+            <div class="tip-item"><strong>💛 Don't Give Up After Missing a Day</strong><p>Never miss twice. Missing one day is an accident; getting back on track is mastery.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. HABIT TRACKING PAGE ==================== -->
+      <section id="page-habits" class="page-section">
+        <div class="page-header-row">
+          <div>
+            <h1>Habit Tracker</h1>
+            <p class="text-muted">Manage your daily routines, schedules, categories, and completion status.</p>\n            <p class="tracker-subline">Small steps, steady progress. Open any habit report to see your consistency and milestones.</p>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-secondary" onclick="openModal('category-modal')">+ Custom Category</button>
+            <button class="btn btn-primary" onclick="openHabitModal()">+ Add New Habit</button>
+          </div>
+        </div>
+
+        <!-- Filter & View Controls -->
+        <div class="filter-bar card">
+          <div class="filter-inputs">
+            <input type="text" id="habit-search" placeholder="🔍 Search habits by name or note..." oninput="renderHabitsPage()" />
+            <select id="filter-category" onchange="renderHabitsPage()">
+              <option value="ALL">All Categories</option>
+            </select>
+            <select id="filter-status" onchange="renderHabitsPage()">
+              <option value="ALL">All Statuses</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="PENDING">Pending</option>
+            </select>
+            <input type="date" id="filter-date" onchange="renderHabitsPage()" title="Filter completion by date" />
+          </div>
+          <div class="view-toggle-btns">
+            <button id="btn-view-cards" class="btn btn-sm btn-primary" onclick="switchHabitView('cards')">🗂️ Cards</button>
+            <button id="btn-view-calendar" class="btn btn-sm btn-ghost" onclick="switchHabitView('calendar')">📅 Calendar View</button>
+          </div>
+        </div>
+
+        <!-- Cards Grid View -->
+        <div id="habits-cards-container" class="habits-grid"></div>
+
+        <!-- Calendar View -->
+        <div id="habits-calendar-container" class="card hidden">
+          <div class="card-header">
+            <h3 id="calendar-month-title">November 2026</h3>
+            <div class="btn-group">
+              <button class="btn btn-sm btn-ghost" onclick="changeCalendarMonth(-1)">← Prev</button>
+              <button class="btn btn-sm btn-ghost" onclick="changeCalendarMonth(1)">Next →</button>
+            </div>
+          </div>
+          <p class="text-sm text-muted mb-3">Click any date to inspect or toggle habit completions for that day.</p>
+          <div class="calendar-weekdays">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+          </div>
+          <div id="calendar-days-grid" class="calendar-days-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. PROGRESS & ANALYTICS PAGE ==================== -->
+      <section id="page-progress" class="page-section">
+        <div class="page-header-row">
+          <div>
+            <h1>Progress & Analytics</h1>
+            <p class="text-muted">Real-time insights into your completion trends, consistency rate, and streaks.</p>
+          </div>
+          <div class="btn-group">
+            <select id="analytics-range" class="select-compact" onchange="renderProgressPage()">
+              <option value="7">Last 7 Days</option>
+              <option value="14">Last 14 Days</option>
+              <option value="30" selected>Last 30 Days</option>
+            </select>
+            <button class="btn btn-secondary" onclick="exportProgressCSV()">📥 Export Report (CSV)</button>
+          </div>
+        </div>
+
+        <!-- Analytics KPI Row -->
+        <div class="kpi-grid kpi-grid-5">
+          <div class="kpi-card"><span class="kpi-label">Daily Progress</span><h3 class="kpi-value" id="stat-daily-pct">0%</h3></div>
+          <div class="kpi-card"><span class="kpi-label">Weekly Progress</span><h3 class="kpi-value" id="stat-weekly-pct">0%</h3></div>
+          <div class="kpi-card"><span class="kpi-label">Monthly Consistency</span><h3 class="kpi-value" id="stat-monthly-pct">0%</h3></div>
+          <div class="kpi-card"><span class="kpi-label">Total Completed</span><h3 class="kpi-value text-emerald" id="stat-total-completed">0</h3></div>
+          <div class="kpi-card"><span class="kpi-label">Missed Slots</span><h3 class="kpi-value text-amber" id="stat-total-missed">0</h3></div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="charts-grid">
+          <div class="card chart-card-wide">
+            <div class="card-header">
+              <h3>📈 Daily Completion Trend</h3>
+              <span class="text-sm text-muted">Percentage of scheduled habits completed per day</span>
+            </div>
+            <canvas id="trendChart" width="700" height="250"></canvas>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>🍩 Completed vs. Incomplete</h3>
+            </div>
+            <canvas id="donutChart" width="320" height="250"></canvas>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>📊 Weekly Day-of-Week Performance</h3>
+            </div>
+            <canvas id="weeklyBarChart" width="450" height="250"></canvas>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>🎯 Individual Habit Performance</h3>
+            </div>
+            <div id="individual-habit-bars" class="habit-perf-list"></div>
+          </div>
+        </div>
+
+        <!-- Notes & Reflections Section -->
+        <div class="card mt-4">
+          <div class="card-header">
+            <div>
+              <h3>📓 Daily Notes & Reflections Journal</h3>
+              <p class="text-muted text-sm">Record wins, obstacles, and mindset shifts along your journey</p>
+            </div>
+          </div>
+          <form class="reflection-form" onsubmit="addReflection(event)">
+            <input type="text" id="reflection-input" placeholder="What went well today? What obstacle did you overcome?" required />
+            <button type="submit" class="btn btn-primary">Save Note</button>
+          </form>
+          <div id="reflections-list" class="reflections-list mt-3"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. DISCOVER BETTER HABITS PAGE ==================== -->
+      <section id="page-discover" class="page-section">
+        <div class="page-header-row">
+          <div>
+            <h1>Discover Better Habits</h1>
+            <p class="text-muted">Curated, science-backed habit blueprints. Click "Add to My Habits" to start immediately.</p>
+          </div>
+          <input type="text" id="discover-search" class="search-compact" placeholder="🔍 Search habit guides..." oninput="renderDiscoverPage()" />
+        </div>
+
+        <div id="discover-grid" class="discover-grid"></div>
+      </section>
+
+      <!-- ==================== 5. TIMERS & FOCUS TOOLS PAGE ==================== -->
+      <section id="page-timer" class="page-section">
+        <div class="page-header-row">
+          <div>
+            <h1>Timers & Focus Tools</h1>
+            <p class="text-muted">Eliminate distractions with Pomodoro sprints, study timers, break intervals, and stopwatch tracking.</p>
+          </div>
+        </div>
+
+        <div class="timer-layout">
+          <div class="card timer-main-card">
+            <div class="timer-modes">
+              <button class="mode-btn active" data-mode="pomodoro" onclick="setTimerMode('pomodoro')">🍅 Pomodoro (25m)</button>
+              <button class="mode-btn" data-mode="study" onclick="setTimerMode('study')">📚 Study Timer (45m)</button>
+              <button class="mode-btn" data-mode="break" onclick="setTimerMode('break')">☕ Short Break (5m)</button>
+              <button class="mode-btn" data-mode="custom" onclick="setTimerMode('custom')">⚙️ Custom Countdown</button>
+              <button class="mode-btn" data-mode="stopwatch" onclick="setTimerMode('stopwatch')">⏱️ Stopwatch</button>
+            </div>
+
+            <div class="timer-visual">
+              <svg class="timer-svg" width="240" height="240">
+                <circle class="ring-bg" stroke-width="10" fill="transparent" r="106" cx="120" cy="120"/>
+                <circle id="timer-progress-ring" class="ring-fill" stroke-width="10" stroke-linecap="round" fill="transparent" r="106" cx="120" cy="120"/>
+              </svg>
+              <div class="timer-readout">
+                <span id="timer-mode-label" class="badge badge-indigo">Pomodoro Focus</span>
+                <div id="timer-display" class="timer-digits">25:00</div>
+                <small id="timer-status-text" class="text-muted">Ready to focus</small>
+              </div>
+            </div>
+
+            <div class="timer-controls">
+              <button id="timer-start-btn" class="btn btn-primary btn-lg" onclick="startTimer()">▶ Start</button>
+              <button id="timer-pause-btn" class="btn btn-secondary btn-lg" onclick="pauseTimer()">⏸ Pause</button>
+              <button class="btn btn-ghost btn-lg" onclick="resetTimer()">↺ Reset</button>
+              <button id="timer-lap-btn" class="btn btn-secondary btn-lg hidden" onclick="recordLap()">🚩 Lap</button>
+            </div>
+
+            <div id="laps-container" class="laps-box hidden"></div>
+
+            <!-- Custom Durations Config -->
+            <div class="timer-settings-bar">
+              <div class="form-group-inline">
+                <label>Pomodoro (min):</label>
+                <input type="number" id="cfg-pomo" value="25" min="1" max="120" onchange="applyTimerDurations()" />
+              </div>
+              <div class="form-group-inline">
+                <label>Study (min):</label>
+                <input type="number" id="cfg-study" value="45" min="1" max="180" onchange="applyTimerDurations()" />
+              </div>
+              <div class="form-group-inline">
+                <label>Break (min):</label>
+                <input type="number" id="cfg-break" value="5" min="1" max="60" onchange="applyTimerDurations()" />
+              </div>
+              <div class="form-group-inline">
+                <label>Custom (min):</label>
+                <input type="number" id="cfg-custom" value="15" min="1" max="240" onchange="applyTimerDurations()" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Session Stats & History -->
+          <div class="stack-col">
+            <div class="card">
+              <h3>🎯 Focus Session Summary</h3>
+              <div class="focus-stats-row mt-3">
+                <div class="mini-stat">
+                  <strong id="focus-sessions-count">0</strong>
+                  <span>Completed Sessions</span>
+                </div>
+                <div class="mini-stat">
+                  <strong id="focus-total-mins">0m</strong>
+                  <span>Total Focus Time</span>
+                </div>
+              </div>
+              <div class="form-group mt-3">
+                <label for="focus-linked-habit">Link Focus Session to Habit (Optional)</label>
+                <select id="focus-linked-habit">
+                  <option value="">-- General Deep Focus --</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>📜 Completed Sessions Log</h3>
+              <div id="focus-history-list" class="mini-list mt-2"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 6. NOTIFICATIONS & REMINDERS PAGE ==================== -->
+      <section id="page-notifications" class="page-section">
+        <div class="page-header-row">
+          <div>
+            <h1>Notifications & Smart Reminders</h1>
+            <p class="text-muted">Manage habit alerts, water-drinking nudges, study reminders, and browser notifications.</p>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-secondary" onclick="requestBrowserNotificationPermission()">🔔 Enable Browser Alerts</button>
+            <button class="btn btn-ghost" onclick="markAllNotificationsRead()">✓ Mark All Read</button>
+          </div>
+        </div>
+
+        <div class="dash-grid-2">
+          <!-- Smart Reminder Controls -->
+          <div class="card">
+            <h3>⏰ Smart Routine Reminders</h3>
+            <p class="text-sm text-muted mb-3">Choose which reminders are on and set their times. Due reminders appear here and play your selected sound while the site is open.</p>
+
+            <div class="reminder-setting-item">
+              <div>
+                <strong>💧 Water-Drinking Reminder</strong>
+                <p class="text-sm text-muted">Stay hydrated throughout your work/study blocks</p>
+              </div>
+              <div class="reminder-controls">
+                <input type="time" id="rem-water-time" value="10:30" onchange="saveReminderPrefs()" />
+                <input type="checkbox" id="rem-water-enabled" aria-label="Enable water reminder" checked onchange="saveReminderPrefs()" />
+              </div>
+            </div>
+
+            <div class="reminder-setting-item">
+              <div>
+                <strong>📚 Daily Study & Deep Work Reminder</strong>
+                <p class="text-sm text-muted">Scheduled prompt to launch a focus session</p>
+              </div>
+              <div class="reminder-controls">
+                <input type="time" id="rem-study-time" value="17:00" onchange="saveReminderPrefs()" />
+                <input type="checkbox" id="rem-study-enabled" aria-label="Enable study reminder" checked onchange="saveReminderPrefs()" />
+              </div>
+            </div>
+
+            <div class="reminder-setting-item">
+              <div>
+                <strong>✨ Daily Motivational Notification</strong>
+                <p class="text-sm text-muted">Morning mindset boost to kick off your streak</p>
+              </div>
+              <div class="reminder-controls">
+                <input type="time" id="rem-quote-time" value="08:00" onchange="saveReminderPrefs()" />
+                <input type="checkbox" id="rem-quote-enabled" aria-label="Enable motivation reminder" checked onchange="saveReminderPrefs()" />
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <button class="btn btn-primary btn-sm" onclick="triggerTestNotification()">🔔 Send Test Reminder Now</button>
+            </div>
+
+            <h4 class="mt-4 mb-2">Individual Habit Reminders</h4>
+            <div id="habit-reminders-manage-list" class="mini-list"></div>
+          </div>
+
+          <!-- Notification Feed -->
+          <div class="card">
+            <div class="card-header">
+              <h3>📬 Notification Center</h3>
+              <button class="btn btn-sm btn-ghost" onclick="clearNotifications()">Clear All</button>
+            </div>
+            <div id="notifications-feed" class="notifications-feed"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 7. ABOUT PAGE ==================== -->
+      <section id="page-about" class="page-section">
+        <div class="about-hero card">
+          <span class="badge badge-indigo">About Zenith Habits</span>
+          <h1>Small Daily Habits. Compounding Lifelong Results.</h1>
+          <p class="lead">
+            Zenith Habits is a modern habit-building and personal productivity platform designed to bridge the gap between setting goals and consistently executing them every single day.
+          </p>
+        </div>
+
+        <div class="dash-grid-2 mt-4">
+          <div class="card">
+            <h3>🎯 Our Purpose & Why Habit Tracking Matters</h3>
+            <p class="mt-2">
+              Over 40% of our daily actions are driven by automatic habits rather than conscious decisions. Yet most people rely on fleeting motivation or cluttered to-do lists that trigger guilt when a day gets busy.
+            </p>
+            <p class="mt-2">
+              Zenith Habits provides a calm, visual, and compassionate system: you track daily habits, protect streaks, focus with built-in timers, and bounce back effortlessly whenever life interrupts your routine.
+            </p>
+          </div>
+          <div class="card">
+            <h3>✨ Key Platform Capabilities</h3>
+            <ul class="feature-checklist mt-2">
+              <li>✅ <strong>Complete Habit Lifecycle:</strong> Create, schedule, categorize, and filter habits.</li>
+              <li>📊 <strong>Dynamic Visual Analytics:</strong> Real-time completion trends, consistency rates, and CSV exports.</li>
+              <li>⏱️ <strong>Integrated Focus Suite:</strong> Pomodoro, Study, Break, Custom timers, and Stopwatch.</li>
+              <li>🧭 <strong>14+ Self-Improvement Guides:</strong> Actionable blueprints you can add in one click.</li>
+              <li>🏅 <strong>Encouraging Streak System:</strong> Milestone celebrations without punishing missed days.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card mt-4">
+          <h3>❓ Frequently Asked Questions</h3>
+          <div class="faq-list mt-3">
+            <details class="faq-item" open>
+              <summary>What happens to my streak if I miss a single day?</summary>
+              <p>Your current streak resets to 0 so your metrics stay honest, but your <strong>Longest Streak</strong> and all previously unlocked achievement badges remain permanently yours. Our system encourages you to restart immediately without guilt.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Is my habit data saved privately to my account?</summary>
+              <p>Yes! Every registered account has its own isolated data store persisted in your browser, keeping your habits, notes, analytics, and theme preferences completely separate from other users.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Can I export my progress for personal reviews?</summary>
+              <p>Yes. Visit the <strong>Progress</strong> page and click <em>Export Report (CSV)</em> to download a spreadsheet of your habits, streaks, and completion metrics.</p>
+            </details>
+            <details class="faq-item">
+              <summary>How do browser notifications work?</summary>
+              <p>Go to <strong>Notifications</strong> and click <em>Enable Browser Alerts</em>. Whenever a scheduled habit reminder or focus timer completes while the app is open, you receive both an in-app alert and a system desktop notification.</p>
+            </details>
+          </div>
+        </div>
+
+        <div class="card mt-4">
+          <h3>📬 Contact & Support</h3>
+          <p class="text-muted">Have feedback or feature ideas? Reach out to our product team.</p>
+          <div class="contact-grid mt-3">
+            <div><strong>Email:</strong> support@zenithhabits.io</div>
+            <div><strong>Community:</strong> community.zenithhabits.io</div>
+            <div><strong>Location:</strong> Bengaluru, India • Global Remote</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 8. PROFILE / SETTINGS PAGE ==================== -->
+      <section id="page-profile" class="page-section"><div class="page-photo" role="img" aria-label="My Profile banner"><img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1600&q=85" alt="My Profile visual" loading="lazy"><div class="page-photo-caption"><span>ZENITH HABITS</span><strong>My Profile</strong><p>Small steps. Consistent progress. A better everyday.</p></div></div>
+        <div class="page-header-row">
+          <div>
+            <h1>Profile & Account Settings</h1>
+            <p class="text-muted">Customize your personal profile, appearance, and workspace data.</p>
+          </div>
+        </div>
+
+        <div class="dash-grid-2">
+          <div class="card">
+            <h3>👤 Personal Information</h3>
+            <div class="profile-photo-editor">
+              <img id="profile-photo-preview" class="profile-photo-preview" src="" alt="Your profile picture" />
+              <div class="profile-photo-controls"><label class="btn btn-secondary" for="profile-photo-input">Upload picture</label><input id="profile-photo-input" type="file" accept="image/*" hidden onchange="handleProfilePhoto(event)" /><button type="button" class="btn btn-ghost" onclick="resetProfilePhoto()">Use default avatar</button><small class="text-muted">Images are stored in this browser account.</small></div>
+              <div class="form-group mt-2"><label for="avatar-choice">Or choose a built-in avatar</label><select id="avatar-choice" onchange="chooseBuiltInAvatar(this.value)"><option value="">Default initials</option><option value="sun">🐻 Sunny bear</option><option value="moon">🐱 Moon cat</option><option value="leaf">🐰 Leaf bunny</option><option value="star">🦊 Star fox</option><option value="cloud">🐼 Cloud panda</option><option value="flower">🐸 Flower frog</option></select></div>
+            </div>
+            <form class="mt-3" onsubmit="updateProfile(event)">
+              <div class="form-group">
+                <label for="prof-name">Display Name</label>
+                <input type="text" id="prof-name" required />
+              </div>
+              <div class="form-group">
+                <label for="prof-email">Email Address</label>
+                <input type="email" id="prof-email" disabled />
+              </div>
+              <div class="form-group">
+                <label for="prof-bio">Personal Mantra / Bio</label>
+                <input type="text" id="prof-bio" placeholder="1% better every single day." />
+              </div>
+              <div class="form-group">
+                <label for="prof-goal">Daily Habit Target (%)</label>
+                <input type="number" id="prof-goal" min="10" max="100" value="80" />
+              </div>
+              <button type="submit" class="btn btn-primary">Save Profile Changes</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>🎨 Preferences & Workspace Controls</h3>
+            <div class="reminder-setting-item mt-3">
+              <div>
+                <strong>Appearance Theme</strong>
+                <p class="text-sm text-muted">Switch between crisp Light Mode and eye-friendly Dark Mode</p>
+              </div>
+              <button class="btn btn-secondary" onclick="toggleTheme()">Toggle Light / Dark</button>
+            </div>
+            <div class="reminder-setting-item">
+              <div>
+                <strong>Interactive Onboarding Guide</strong>
+                <p class="text-sm text-muted">Re-open the 4-step platform walkthrough</p>
+              </div>
+              <button class="btn btn-ghost" onclick="openModal('onboarding-modal')">View Guide</button>
+            </div>
+            <div class="reminder-setting-item">
+              <div>
+                <strong>Load Sample 21-Day Habit Data</strong>
+                <p class="text-sm text-muted">Populate realistic habit history to explore charts</p>
+              </div>
+              <button class="btn btn-ghost" onclick="seedSampleDataForCurrentUser()">Seed Sample Data</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    
+      <section id="page-settings" class="page-section">
+        <div class="page-header-row"><div><h1>Settings</h1><p class="text-muted">Manage your preferences and reminders.</p></div></div>
+        <div class="dash-grid-2">
+          <div class="card"><h3>🔔 Email Reminder Preferences</h3><p class="text-muted mt-2">Configure the email reminders you would like to receive. Email delivery needs a secure backend service and is not active in this browser-only version.</p>
+            <form class="mt-3" onsubmit="saveSettings(event)">
+              <div class="form-group"><label><input id="email-reminders-enabled" type="checkbox" /> Enable email reminders</label></div>
+              <div class="form-group"><label for="reminder-time">Preferred reminder time</label><input id="reminder-time" type="time" value="20:00" /></div>
+              <div class="form-group"><label for="reminder-email">Registered email address</label><input id="reminder-email" type="email" disabled /></div>
+              <div class="form-group"><label><input id="daily-motivation-enabled" type="checkbox" /> Include motivational reminder preference</label></div>
+              <button class="btn btn-primary" type="submit">Save reminder preferences</button>
+            </form><p class="settings-note mt-3">Status: Preferences are saved locally. No email is sent until a backend/email provider is connected.</p>
+          </div>
+          <div class="card"><h3>🎨 Appearance & App</h3><div class="reminder-setting-item mt-3"><div><strong>Theme</strong><p class="text-sm text-muted">Use light or dark mode</p></div><button class="btn btn-secondary" onclick="toggleTheme()">Toggle theme</button></div>
+          <div class="reminder-setting-item"><div><strong>Onboarding guide</strong><p class="text-sm text-muted">Review the quick-start guide</p></div><button class="btn btn-ghost" onclick="openModal('onboarding-modal')">View guide</button></div>
+          <div class="reminder-setting-item"><div><strong>Browser notifications</strong><p class="text-sm text-muted">Manage local device alerts</p></div><button class="btn btn-ghost" onclick="navigateTo('notifications')">Open notifications</button></div><hr class="mt-3"><h3 class="mt-3">🔊 In-site notification sound</h3><div class="form-group mt-2"><label><input id="notification-sound-enabled" type="checkbox"> Play a sound for new notifications</label></div><div class="form-row"><div class="form-group"><label for="notification-sound">Sound</label><select id="notification-sound"><option value="chime">Gentle chime</option><option value="soft">Soft bell</option><option value="classic">Classic tone</option></select></div><div class="form-group"><label for="notification-sound-volume">Volume</label><input id="notification-sound-volume" type="range" min="0" max="100" value="35" oninput="document.getElementById('sound-volume-value').textContent=this.value+'%'"><span id="sound-volume-value" class="text-sm text-muted">35%</span></div></div><button type="button" class="btn btn-ghost" onclick="previewNotificationSound()">Preview sound</button></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

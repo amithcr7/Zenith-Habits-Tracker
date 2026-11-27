@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notification Sound Center — Zenith Habits</title>
+  <style>
+    :root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#20243b;background:#f5f6fc;font-synthesis:none}*{box-sizing:border-box}body{margin:0;padding:24px}.wrap{max-width:760px;margin:0 auto}.back{display:inline-block;margin:12px 0;color:#554ac8}.hero{padding:20px 0}.pill{display:inline-flex;padding:6px 10px;border-radius:99px;background:#ecebff;color:#5147bd;font-size:.8rem;font-weight:700}.hero h1{font-size:clamp(1.8rem,5vw,2.5rem);margin:.75rem 0}.hero p,.help{color:#697089;line-height:1.55}.card{background:white;border:1px solid #e4e6f0;border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 8px 25px #30345a0b}.field{display:grid;gap:7px;margin:15px 0}label{font-weight:650;font-size:.93rem}select,input[type=range]{width:100%}select{font:inherit;padding:11px 12px;border:1px solid #cdd1e0;border-radius:10px;background:white;color:inherit}input[type=range]{accent-color:#5c52cf}.volume-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.toggle{display:flex;align-items:center;gap:10px;margin:14px 0}.toggle input{width:20px;height:20px;accent-color:#5c52cf}.buttons{display:flex;flex-wrap:wrap;gap:10px}.btn{border:0;border-radius:10px;padding:11px 15px;background:#5c52cf;color:white;font:inherit;font-weight:700;cursor:pointer}.btn.secondary{background:#eef0fb;color:#343b67}.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #a5a0ff;outline-offset:2px}.notice{padding:12px 14px;border-radius:10px;background:#edf7f1;color:#205d3b;margin:14px 0}.notice.warn{background:#fff5e6;color:#775310}.sound-grid{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px}.small{font-size:.87rem;color:#727990}.status{font-weight:700}footer{margin:22px 0;color:#788097;font-size:.85rem;line-height:1.5}@media(max-width:560px){body{padding:14px}.card{padding:18px}.sound-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back" href="index.html">← Back to Zenith Habits</a>
+    <header class="hero"><span class="pill">Extra sound options</span><h1>Notification Sound Center</h1><p>Choose and preview a ringtone with your preferred volume. Keep this page open in another tab to hear these sounds when Zenith Habits adds an in-site notification.</p></header>
+    <section class="card" aria-labelledby="settings-title">
+      <h2 id="settings-title">Ringtone settings</h2>
+      <label class="toggle"><input id="enabled" type="checkbox"><span>Play a ringtone for new notifications</span></label>
+      <div class="field"><label for="ringtone">Ringtone</label><div class="sound-grid"><select id="ringtone"><option value="gentle">Gentle bells</option><option value="rising">Rising chimes</option><option value="double">Double tap</option><option value="soft-pulse">Soft pulse</option><option value="playful">Playful pluck</option></select><button id="preview" type="button" class="btn secondary">Preview</button></div></div>
+      <div class="field"><div class="volume-row"><label for="volume">Volume</label><span id="volume-label">35%</span></div><input id="volume" type="range" min="0" max="100" value="35"></div>
+      <div class="buttons"><button id="save" class="btn" type="button">Save sound settings</button><button id="activate" class="btn secondary" type="button">Enable sound in this tab</button></div>
+      <div id="status" class="notice" role="status" aria-live="polite">Choose a ringtone, save, then enable sound in this tab.</div>
+    </section>
+    <section class="card"><h2>Listening status</h2><p id="listen-status" class="status">Waiting for an active Zenith Habits account…</p><p class="small">This sound center listens for new notifications saved by another Zenith Habits tab in the same browser and website address.</p></section>
+    <footer>Sound plays only after you enable it with a click in this tab. To avoid hearing two tones, turn off the basic notification sound in Zenith Habits Settings. Your selection is stored in this browser only.</footer>
+  </main>
+<script>
+(() => {
+  'use strict';
+  const USERS_KEY = 'zenith_users_v1';
+  const SESSION_KEY = 'zenith_active_user_v1';
+  const PREFS_KEY = 'zenith_notification_sound_center_v1';
+  const $ = id => document.getElementById(id);
+  let prefs = { enabled: true, ringtone: 'gentle', volume: 35 };
+  let audioContext = null;
+  let activeEmail = localStorage.getItem(SESSION_KEY) || '';
+  let seenIds = new Set();
+  const status = (text, warn = false) => { $('status').textContent = text; $('status').classList.toggle('warn', warn); };
+  function readPrefs() {
+    try { const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); prefs = { ...prefs, ...saved }; }
+    catch { /* Start with safe defaults if stored data is invalid. */ }
+    prefs.volume = Math.max(0, Math.min(100, Number(prefs.volume) || 0));
+    if (!['gentle','rising','double','soft-pulse','playful'].includes(prefs.ringtone)) prefs.ringtone = 'gentle';
+    $('enabled').checked = !!prefs.enabled;
+    $('ringtone').value = prefs.ringtone;
+    $('volume').value = prefs.volume;
+    $('volume-label').textContent = `${prefs.volume}%`;
+  }
+  function savePrefs() {
+    prefs = { enabled: $('enabled').checked, ringtone: $('ringtone').value, volume: Number($('volume').value) };
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    status('Sound preferences saved in this browser.');
+  }
+  function profile() {
+    const email = localStorage.getItem(SESSION_KEY) || '';
+    if (!email) return null;
+    try { return JSON.parse(localStorage.getItem(USERS_KEY) || '{}')[email] || null; }
+    catch { return null; }
+  }
+  function currentNotifications() {
+    const user = profile();
+    return user && Array.isArray(user.notifications) ? user.notifications : [];
+  }
+  function syncBaseline() { seenIds = new Set(currentNotifications().map(n => String(n.id))); }
+  function refreshAccount() {
+    const user = profile();
+    activeEmail = localStorage.getItem(SESSION_KEY) || '';
+    if (user) {
+      $('listen-status').textContent = `Listening for notifications for ${user.name || 'your account'}.`;
+      syncBaseline();
+    } else $('listen-status').textContent = 'Sign in to Zenith Habits in another tab to start listening.';
+  }
+  async function unlockAudio() {
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) throw new Error('Audio is not supported by this browser.');
+      audioContext = audioContext || new Audio();
+      if (audioContext.state === 'suspended') await audioContext.resume();
+      status('Sound is enabled in this tab. Keep this page open to hear new notification ringtones.');
+      return true;
+    } catch (error) { status(error.message || 'Could not enable audio.', true); return false; }
+  }
+  function tone(frequency, start, duration, gainLevel, type = 'sine') {
+    if (!audioContext) return;
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const peak = Math.max(.0001, Math.min(.22, (prefs.volume / 100) * gainLevel));
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(.0001, start);
+    gain.gain.exponentialRampToValueAtTime(peak, start + .025);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    osc.connect(gain); gain.connect(audioContext.destination);
+    osc.start(start); osc.stop(start + duration + .03);
+  }
+  const patterns = {
+    gentle: [[784,0,.24,.15,'sine'],[1047,.16,.36,.12,'sine']],
+    rising: [[523,0,.18,.12,'triangle'],[659,.15,.18,.13,'triangle'],[784,.3,.18,.14,'triangle'],[1047,.45,.35,.12,'sine']],
+    double: [[880,0,.13,.16,'sine'],[880,.22,.13,.16,'sine']],
+    'soft-pulse': [[392,0,.34,.1,'sine'],[523,.38,.42,.1,'sine']],
+    playful: [[659,0,.14,.12,'triangle'],[784,.14,.17,.14,'triangle'],[988,.31,.22,.12,'sine']]
+  };
+  async function play(selected = false) {
+    if (!audioContext && !(await unlockAudio())) return;
+    if (audioContext.state === 'suspended') await audioContext.resume();
+    const start = audioContext.currentTime + .02;
+    for (const [freq, offset, duration, level, type] of patterns[prefs.ringtone]) tone(freq, start + offset, duration, level, type);
+    if (selected) status(`Previewing ${$('ringtone').selectedOptions[0].text}.`);
+  }
+  function onStorage(event) {
+    if (event.key === SESSION_KEY) { refreshAccount(); return; }
+    if (event.key !== USERS_KEY) return;
+    const email = localStorage.getItem(SESSION_KEY) || '';
+    if (!email || email !== activeEmail) { refreshAccount(); return; }
+    const unseen = currentNotifications().filter(n => !seenIds.has(String(n.id)));
+    for (const item of unseen) {
+      seenIds.add(String(item.id));
+      if (prefs.enabled && audioContext && audioContext.state === 'running') play();
+    }
+    if (seenIds.size > 300) seenIds = new Set([...seenIds].slice(-150));
+  }
+  $('volume').addEventListener('input', () => { $('volume-label').textContent = `${$('volume').value}%`; });
+  $('save').addEventListener('click', savePrefs);
+  $('preview').addEventListener('click', async () => { savePrefs(); if (await unlockAudio()) play(true); });
+  $('activate').addEventListener('click', unlockAudio);
+  $('enabled').addEventListener('change', savePrefs);
+  $('ringtone').addEventListener('change', savePrefs);
+  window.addEventListener('storage', onStorage);
+  readPrefs(); refreshAccount();
+})();
+</script>
+</body>
+</html>
